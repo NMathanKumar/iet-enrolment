@@ -1,0 +1,20 @@
+# package directories
+node_modules
+
+# CDK: synthesized templates and lambda bundles
+cdk.out
+.cdk.staging
+
+# test coverage report of `npm run test:coverage`
+coverage/
+
+.env
+
+# the marker of tools/git-hooks/post-merge: the technical design must be published to Confluence
+.kiro/technical-design-changed
+
+# local notes and plans, not for the repo
+docs/
+.idea/
+.vscode/
+.DS_Store

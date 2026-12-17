@@ -1,0 +1,666 @@
+asyncapi: 3.0.0
+info:
+  title: IET Enrolment Events
+  version: 1.0.0
+  description: >
+    Domain events published by iet-enrolment-ms. Each write to the service's
+    DynamoDB tables is captured by a DynamoDB Stream, transformed by an
+    EventBridge Pipe into a `{ metadata, payload }` envelope, and published to
+    the shared EventBridge bus. Downstream services subscribe via bus rules
+    filtered on `source` + `detail-type`.
+
+    This spec is the asynchronous counterpart to openapi.yaml and
+    follows the same per-service, single-file convention.
+
+servers:
+  sharedBus:
+    host: events.ap-southeast-1.amazonaws.com
+    protocol: aws-eventbridge
+    description: >
+      Shared EventBridge bus that downstream systems subscribe to. The pipes
+      target this bus with EventBridge `source = iet-enrolment-ms`.
+    x-eventbridge-bus-arn: >-
+      arn:aws:events:ap-southeast-1:{account}:event-bus/iet-integration-bus-{env}
+    x-eventbridge-source: iet-enrolment-ms
+
+channels:
+  EnrolmentChanged:
+    address: EnrolmentChanged
+    description: >
+      Emitted on every write to the enrolments table (INSERT/MODIFY). The
+      EventBridge detail-type is `EnrolmentChanged`. Downstream rules commonly
+      filter on payload.status (e.g. CONFIRMED, COMPLETED).
+    servers:
+      - $ref: '#/servers/sharedBus'
+    messages:
+      EnrolmentChanged:
+        $ref: '#/components/messages/EnrolmentChanged'
+
+  EnrolmentAcknowledged:
+    address: EnrolmentAcknowledged
+    description: From SpeakNow, when it has received a paid enrolment.
+    servers:
+      - $ref: '#/servers/sharedBus'
+    messages:
+      EnrolmentAcknowledged:
+        $ref: '#/components/messages/EnrolmentAcknowledged'
+
+  IdentityVerificationChanged:
+    address: IdentityVerificationChanged
+    description: From iet-identity-verification-ms, for every attempt to verify the identity of a test taker.
+    servers:
+      - $ref: '#/servers/sharedBus'
+    messages:
+      IdentityVerificationChanged:
+        $ref: '#/components/messages/IdentityVerificationChanged'
+
+operations:
+  publishEnrolmentChanged:
+    action: send
+    channel:
+      $ref: '#/channels/EnrolmentChanged'
+    summary: Publish an EnrolmentChanged event.
+    description: >
+      Produced by the Enrolments DynamoDB Stream -> EventBridge Pipe
+      (EnrolmentsPipe). batchSize 1, startingPosition LATEST.
+
+  receiveEnrolmentAcknowledged:
+    action: receive
+    channel:
+      $ref: '#/channels/EnrolmentAcknowledged'
+    summary: Confirm the enrolment.
+    description: >
+      A paid IN_PROGRESS enrolment becomes CONFIRMED and gets `testUrl`.
+      Not paid: no change. Already CONFIRMED: only a new `testUrl` is saved.
+
+  receiveIdentityVerificationChanged:
+    action: receive
+    channel:
+      $ref: '#/channels/IdentityVerificationChanged'
+    summary: Save the attempt on the enrolment.
+    description: >
+      The enrolment keeps the newest attempt as `identityVerification`. An older or repeated attempt changes
+      nothing.
+
+components:
+  messages:
+    EnrolmentChanged:
+      name: EnrolmentChanged
+      title: Enrolment Changed
+      summary: An enrolment was created or modified.
+      description: >
+        Published to the shared bus after every INSERT or MODIFY of the enrolments table. The payload is the whole
+        enrolment, so a consumer needs no second call. Consumers keep the event with the newest
+        `metadata.eventDateTime` (last writer wins).
+
+        The template of a pipe has no conditions and no loops, so the payload differs from the API in three ways.
+        A part that the enrolment does not have yet (`checkInDetails`, `payment`, `testWindow`, `acknowledgement`,
+        `identityVerification`, `userProfile.gender`) is in the event with empty strings: check `payment.status`,
+        not that `payment` is there. `payment.amount` and `checkInDetails.yearsOfEnglishEducation` are strings.
+        `userProfile.guardianDetails` is not in the event.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/EnrolmentChangedEvent'
+      examples:
+        - name: insertInProgress
+          summary: A newly created enrolment (INSERT).
+          payload:
+            metadata:
+              eventId: 6007ca3b1ec69d10c2c03ef281c49fc8
+              eventType: EnrolmentChanged
+              changeType: INSERT
+              source: iet-enrolment-ms
+              region: ap-southeast-1
+              resourceType: enrolment
+              resourceId: e09011c8-ba71-4eb7-be29-1e8f25fd3809
+              sequenceNumber: '387565000001689385182555241'
+              eventDateTime: 1790551481
+            payload:
+              id: e09011c8-ba71-4eb7-be29-1e8f25fd3809
+              userProfile:
+                id: 42998573-c8fb-4fd9-a195-c56923a6bb49
+                sub: a1b2c3d4-5678-90ab-cdef-1234567890ab
+                givenName: Agnes
+                familyName: Lee
+                email: agnes.lee@idp.com
+                dateOfBirth: '2000-12-12'
+                gender: FEMALE
+              product:
+                id: prod-001
+                name: HST
+                fee:
+                  country: AUS
+                  currency: AUD
+                  basePrice: 89
+              status: IN_PROGRESS
+              enrolmentDateTime: '2026-09-27T23:24:41.793Z'
+              checkInDetails:
+                countryOfResidence: ''
+                firstLanguage: ''
+                yearsOfEnglishEducation: ''
+                resultCountry: ''
+              payment:
+                provider: ''
+                status: ''
+                amount: ''
+                currency: ''
+                checkoutSessionId: ''
+                paymentIntentId: ''
+                createdOn: ''
+                eventId: ''
+                eventType: ''
+                receivedOn: ''
+              testWindow:
+                opensOn: ''
+                closesOn: ''
+              acknowledgement:
+                externalSystemId: ''
+                testUrl: ''
+                createdOn: ''
+                modifiedOn: ''
+              identityVerification:
+                id: ''
+                status: ''
+                reasonCode: ''
+                createdOn: ''
+              createdOn: '2026-09-27T23:24:41.793Z'
+              modifiedOn: '2026-09-27T23:24:41.793Z'
+              createdBy: ap-southeast-1_AbCdEfGhI:a1b2c3d4-5678-90ab-cdef-1234567890ab
+              modifiedBy: ap-southeast-1_AbCdEfGhI:a1b2c3d4-5678-90ab-cdef-1234567890ab
+
+    EnrolmentAcknowledged:
+      name: EnrolmentAcknowledged
+      title: Enrolment Acknowledged
+      summary: SpeakNow has received a paid enrolment.
+      description: >
+        Sent by SpeakNow to the shared bus after it received a paid and verified enrolment. This service then moves
+        the enrolment to CONFIRMED and saves `testUrl`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/EnrolmentAcknowledgedEvent'
+      examples:
+        - name: acknowledged
+          summary: SpeakNow acknowledged the enrolment and gave the test URL.
+          payload:
+            metadata:
+              eventId: 7c0f3a52-9d1e-4b6a-8f27-3e5d1c9a4b10
+              eventType: EnrolmentAcknowledged
+              source: speak-now
+              resourceId: e09011c8-ba71-4eb7-be29-1e8f25fd3809
+              eventDateTime: 1790553590
+            payload:
+              externalSystemId: e09011c8-ba71-4eb7-be29-1e8f25fd3809
+              id: 5b9e2d41-73c8-4a0f-9e16-d8a2c4f7b350
+              testUrl: https://test.example.com/t/e09011c8
+
+    IdentityVerificationChanged:
+      name: IdentityVerificationChanged
+      title: Identity Verification Changed
+      summary: The identity of the test taker of an enrolment was checked.
+      description: >
+        Sent by iet-identity-verification-ms, which owns the full contract of the event. This service reads only
+        the fields below.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/IdentityVerificationChangedEvent'
+      examples:
+        - name: verified
+          summary: The identity is verified.
+          payload:
+            metadata:
+              eventId: 7118db4c2fd7ae21d3d14fa392d5a0d9
+              eventType: IdentityVerificationChanged
+            payload:
+              id: 7f3c2a10-9b6e-4d21-8a44-0c91e2b7d655
+              enrolmentId: e09011c8-ba71-4eb7-be29-1e8f25fd3809
+              status: VERIFIED
+              reasonCode: ''
+              createdOn: '2026-09-28T01:10:00.000Z'
+
+  schemas:
+    # --- Event envelopes -----------------------------------------------------
+    EnrolmentChangedEvent:
+      type: object
+      description: The envelope of an EnrolmentChanged event, as it is in the `detail` of the EventBridge event.
+      required:
+        - metadata
+        - payload
+      properties:
+        metadata:
+          $ref: '#/components/schemas/EventMetadata'
+        payload:
+          $ref: '#/components/schemas/EnrolmentPayload'
+
+    EnrolmentAcknowledgedEvent:
+      type: object
+      description: The envelope of an EnrolmentAcknowledged event, as it is in the `detail` of the EventBridge event.
+      required:
+        - metadata
+        - payload
+      properties:
+        metadata:
+          $ref: '#/components/schemas/EventMetadata'
+        payload:
+          $ref: '#/components/schemas/EnrolmentAcknowledgedPayload'
+
+    IdentityVerificationChangedEvent:
+      type: object
+      description: What this service reads of an IdentityVerificationChanged event.
+      required:
+        - metadata
+        - payload
+      properties:
+        metadata:
+          type: object
+          required:
+            - eventId
+            - eventType
+          properties:
+            eventId:
+              type: string
+            eventType:
+              type: string
+              enum:
+                - IdentityVerificationChanged
+        payload:
+          type: object
+          required:
+            - id
+            - enrolmentId
+            - status
+            - reasonCode
+            - createdOn
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The id of the attempt.
+            enrolmentId:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - VERIFIED
+                - FAILED
+                - PENDING_REVIEW
+            reasonCode:
+              type: string
+              description: Why the attempt did not pass. An empty string with VERIFIED.
+            createdOn:
+              type: string
+              format: date-time
+              description: When the attempt was made.
+
+    # --- Shared metadata (identical across every IET domain event) -----------
+    EventMetadata:
+      type: object
+      description: >
+        Consistent envelope metadata emitted on every event across all IET
+        microservices. Populated by the EventBridge Pipe input template from the
+        raw DynamoDB stream record. An event from another system (SpeakNow) has
+        only the required fields.
+      required:
+        - eventId
+        - eventType
+        - source
+        - resourceId
+        - eventDateTime
+      properties:
+        eventId:
+          type: string
+          description: DynamoDB stream record eventID. For an event from another system, the id that system gave it.
+        eventType:
+          type: string
+          description: Logical event name; equals the EventBridge detail-type.
+          enum:
+            - EnrolmentChanged
+            - EnrolmentAcknowledged
+        changeType:
+          type: string
+          description: DynamoDB stream eventName. Only on events made from a stream.
+          enum:
+            - INSERT
+            - MODIFY
+        source:
+          type: string
+          description: Publishing system; equals the EventBridge source.
+          example: iet-enrolment-ms
+        region:
+          type: string
+          description: AWS region of the publisher. Only on events made from a stream.
+          example: ap-southeast-1
+        resourceType:
+          type: string
+          description: The domain resource the event concerns. Only on events made from a stream.
+          enum:
+            - enrolment
+        resourceId:
+          type: string
+          description: Partition key (id) of the changed item. For an acknowledgement, the enrolment id.
+        sequenceNumber:
+          type: string
+          description: DynamoDB stream SequenceNumber (monotonic per shard). Only on events made from a stream.
+        eventDateTime:
+          type: integer
+          format: int64
+          description: >
+            Raw DynamoDB stream event time (ApproximateCreationDateTime) in
+            EPOCH SECONDS, emitted as an unquoted JSON number. Consumers convert
+            this to ISO-8601 UTC for last-writer-wins. This is intentionally not
+            an ISO date-time string.
+          example: 1790551481
+
+    # --- Payloads (the entities of contracts/openapi.yaml, as the template of the pipe writes them) -
+    EnrolmentPayload:
+      type: object
+      description: >
+        A test taker's enrolment in a product. Every part is always in the event: until the enrolment has a part,
+        the values of that part are empty strings.
+      required:
+        - id
+        - userProfile
+        - product
+        - status
+        - enrolmentDateTime
+        - checkInDetails
+        - payment
+        - testWindow
+        - acknowledgement
+        - identityVerification
+        - createdOn
+        - modifiedOn
+        - createdBy
+        - modifiedBy
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the enrolment.
+        userProfile:
+          $ref: '#/components/schemas/UserProfileSnapshot'
+        product:
+          $ref: '#/components/schemas/ProductSnapshot'
+        status:
+          $ref: '#/components/schemas/EnrolmentStatus'
+        enrolmentDateTime:
+          type: string
+          format: date-time
+          description: When the enrolment was made.
+        checkInDetails:
+          $ref: '#/components/schemas/CheckInDetails'
+        payment:
+          $ref: '#/components/schemas/Payment'
+        testWindow:
+          $ref: '#/components/schemas/TestWindow'
+        acknowledgement:
+          type: object
+          description: What SpeakNow answered when it received the enrolment. Empty strings until it answered.
+          required:
+            - externalSystemId
+            - testUrl
+            - createdOn
+            - modifiedOn
+          properties:
+            externalSystemId:
+              type: string
+              description: The id of the enrolment in the SpeakNow system.
+            testUrl:
+              type: string
+              description: Where the test taker takes the test. An https URL.
+            createdOn:
+              type: string
+              description: When the acknowledgement was received, ISO 8601 date-time.
+            modifiedOn:
+              type: string
+              description: When the acknowledgement was last changed, ISO 8601 date-time.
+        identityVerification:
+          type: object
+          description: >
+            The last identity verification attempt, as iet-identity-verification-ms reported it. Empty strings
+            until the first attempt.
+          required:
+            - id
+            - status
+            - reasonCode
+            - createdOn
+          properties:
+            id:
+              type: string
+              description: The id of the attempt in the identity verification service.
+            status:
+              type: string
+              description: FAILED, a new attempt is possible. PENDING_REVIEW, a person decides.
+              enum:
+                - ''
+                - VERIFIED
+                - FAILED
+                - PENDING_REVIEW
+            reasonCode:
+              type: string
+              description: Why the attempt did not pass. With FAILED and PENDING_REVIEW.
+            createdOn:
+              type: string
+              description: When the attempt was made, ISO 8601 date-time.
+        createdOn:
+          type: string
+          format: date-time
+          description: When the record was created.
+        modifiedOn:
+          type: string
+          format: date-time
+          description: When the record was last modified.
+        createdBy:
+          $ref: '#/components/schemas/AuditUserId'
+        modifiedBy:
+          $ref: '#/components/schemas/AuditUserId'
+
+    EnrolmentAcknowledgedPayload:
+      type: object
+      description: The answer of SpeakNow for an enrolment that it received.
+      required:
+        - externalSystemId
+        - testUrl
+      properties:
+        externalSystemId:
+          type: string
+          format: uuid
+          description: The id of the enrolment in this service.
+        id:
+          type: string
+          description: The id of the enrolment in the SpeakNow system.
+        testUrl:
+          type: string
+          format: uri
+          description: Where the test taker takes the test. https only.
+
+    # --- Shared value objects (mirror contracts/openapi.yaml) ------------------
+    UserProfileSnapshot:
+      type: object
+      description: The profile as it was when the enrolment was made. Later profile changes do not touch it.
+      required:
+        - id
+        - sub
+        - givenName
+        - familyName
+        - email
+        - dateOfBirth
+        - gender
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the profile.
+        sub:
+          type: string
+          description: Cognito sub (subject) of the signed-in user.
+        givenName:
+          type: string
+          description: The test taker's given (first) name.
+        familyName:
+          type: string
+          description: The test taker's family (last) name.
+        email:
+          type: string
+          description: The test taker's email address, as the user pool had it.
+        dateOfBirth:
+          type: string
+          format: date
+          description: The test taker's date of birth.
+        gender:
+          $ref: '#/components/schemas/Gender'
+
+    ProductSnapshot:
+      type: object
+      description: The product and its price as they were when the enrolment was made.
+      required:
+        - id
+        - name
+        - fee
+      properties:
+        id:
+          type: string
+          description: Unique identifier of the product.
+        name:
+          type: string
+          description: HST, MST or LST.
+        fee:
+          $ref: '#/components/schemas/FeeSnapshot'
+
+    FeeSnapshot:
+      type: object
+      description: The price of the product in one country, as it was when the enrolment was made.
+      required:
+        - country
+        - currency
+        - basePrice
+      properties:
+        country:
+          type: string
+          description: ISO 3166-1 alpha-3, e.g. AUS, USA, IND.
+        currency:
+          type: string
+          description: ISO 4217, e.g. AUD, USD, INR.
+        basePrice:
+          type: number
+          description: The base price in the given currency.
+
+    CheckInDetails:
+      type: object
+      description: Check-in ("about you") answers of an enrolment. Empty strings until the test taker gave them.
+      required:
+        - countryOfResidence
+        - firstLanguage
+        - yearsOfEnglishEducation
+        - resultCountry
+      properties:
+        countryOfResidence:
+          type: string
+          description: Country of residence, ISO 3166-1 alpha-3.
+        firstLanguage:
+          type: string
+          description: The test taker's first language, ISO 639 code (en, eng).
+        yearsOfEnglishEducation:
+          type: string
+          description: Years the test taker was educated in English, 0 to 100, as a string ("12").
+        resultCountry:
+          type: string
+          description: Country where the test taker plans to use the result, ISO 3166-1 alpha-3.
+
+    Payment:
+      type: object
+      description: The payment of an enrolment. Empty strings until the checkout is started.
+      required:
+        - provider
+        - status
+        - amount
+        - currency
+        - checkoutSessionId
+        - paymentIntentId
+        - createdOn
+        - eventId
+        - eventType
+        - receivedOn
+      properties:
+        provider:
+          type: string
+          description: The payment provider.
+          enum:
+            - ''
+            - STRIPE
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount:
+          type: string
+          description: The amount to pay, in the same units as the fee of the enrolment, as a string ("89").
+        currency:
+          type: string
+          description: ISO 4217, e.g. AUD, USD, INR.
+        checkoutSessionId:
+          type: string
+          description: Id of the checkout session at the provider.
+        paymentIntentId:
+          type: string
+          description: Id of the payment intent at the provider.
+        createdOn:
+          type: string
+          description: When the checkout was started, ISO 8601 date-time.
+        eventId:
+          type: string
+          description: Id of the provider event that set the status.
+        eventType:
+          type: string
+          description: Type of that event, e.g. checkout.session.completed.
+        receivedOn:
+          type: string
+          description: When that event was received, ISO 8601 date-time.
+
+    PaymentStatus:
+      type: string
+      description: >
+        PENDING (checkout started) → COMPLETED or EXPIRED. FAILED: the last try to pay was refused, and the same
+        checkout can still be paid. An empty string until the checkout is started.
+      enum:
+        - ''
+        - PENDING
+        - COMPLETED
+        - FAILED
+        - EXPIRED
+
+    TestWindow:
+      type: object
+      description: >
+        The time in which the test taker can take the test. It starts when the payment is completed: empty strings
+        until then.
+      required:
+        - opensOn
+        - closesOn
+      properties:
+        opensOn:
+          type: string
+          description: 'When the payment was completed: the window opens. ISO 8601 date-time.'
+        closesOn:
+          type: string
+          description: '21 days later: the last moment to take the test. ISO 8601 date-time.'
+
+    AuditUserId:
+      type: string
+      description: '{user pool id}:{sub} of the user who did it. `development` for the development route, `payment-provider` for a change that Stripe reported.'
+
+    EnrolmentStatus:
+      type: string
+      description: IN_PROGRESS → CONFIRMED (paid, verified and received by SpeakNow) → COMPLETED.
+      enum:
+        - IN_PROGRESS
+        - CONFIRMED
+        - COMPLETED
+
+    Gender:
+      type: string
+      description: The test taker's gender. An empty string when the test taker gave none.
+      enum:
+        - ''
+        - MALE
+        - FEMALE
+        - OTHER
+        - PREFER_NOT_TO_SAY

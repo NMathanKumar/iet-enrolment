@@ -1,0 +1,8 @@
+# Snyk (https://snyk.io) policy file.
+# Snyk Code takes the names of the Stripe SSM parameters in these two files for secrets ("hardcoded secret").
+# The files hold names only, no values and no logic, so Snyk Code does not read them
+version: v1.25.0
+exclude:
+  global:
+    - shared/ssm.ts
+    - infra/environments/environment.common.ts

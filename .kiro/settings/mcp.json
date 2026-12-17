@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "atlassian": {
+      "type": "registry"
+    }
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "vpc-provider:account=046056637293:filter.tag:Name=LT-IET-DEV:region=ap-southeast-1:returnAsymmetricSubnets=true": {
+    "vpcId": "vpc-0f251cab67cec56e6",
+    "vpcCidrBlock": "10.2.36.0/22",
+    "ownerAccountId": "046056637293",
+    "availabilityZones": [],
+    "subnetGroups": [
+      {
+        "name": "Isolated",
+        "type": "Isolated",
+        "subnets": [
+          {
+            "subnetId": "subnet-03a10c121959f833f",
+            "cidr": "10.2.38.0/26",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-096107fac316fc56b"
+          },
+          {
+            "subnetId": "subnet-0c28b7e36afb1adac",
+            "cidr": "10.2.39.0/27",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-0f0493deee894ab5a"
+          },
+          {
+            "subnetId": "subnet-0a1266e23b7142e03",
+            "cidr": "10.2.39.128/27",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-0684a8955056449cd"
+          },
+          {
+            "subnetId": "subnet-04cdd122be22bd7e2",
+            "cidr": "10.2.39.160/27",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-0d3a9b24cdea2f336"
+          },
+          {
+            "subnetId": "subnet-02f45cd8ae928f09a",
+            "cidr": "10.2.39.32/27",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-0b4da538582d849bd"
+          },
+          {
+            "subnetId": "subnet-09a12fb1641931920",
+            "cidr": "10.2.38.64/26",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-096107fac316fc56b"
+          },
+          {
+            "subnetId": "subnet-0591a8a077a556a0f",
+            "cidr": "10.2.38.128/26",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-096107fac316fc56b"
+          },
+          {
+            "subnetId": "subnet-0687de7295a04fc18",
+            "cidr": "10.2.39.192/27",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-02f332100d2bf0bd7"
+          },
+          {
+            "subnetId": "subnet-0a0a6972a43415fc4",
+            "cidr": "10.2.39.64/27",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-0c0e1e4610c1ae25f"
+          }
+        ]
+      },
+      {
+        "name": "Private",
+        "type": "Private",
+        "subnets": [
+          {
+            "subnetId": "subnet-0bf83325aa89c6672",
+            "cidr": "10.2.36.0/25",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-03e38e03eabe680b2"
+          },
+          {
+            "subnetId": "subnet-0022fa21dba9c2e9b",
+            "cidr": "10.2.36.128/25",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-0fae3d2d4a3120736"
+          },
+          {
+            "subnetId": "subnet-072dd4ab885abef81",
+            "cidr": "10.2.37.0/25",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-01c1c585269081d73"
+          }
+        ]
+      }
+    ]
+  },
+  "hosted-zone:account=046056637293:domainName=dev-iet.idp.com:region=ap-southeast-1": {
+    "Id": "/hostedzone/Z04880092JNGGLJHAXES7",
+    "Name": "dev-iet.idp.com."
+  },
+  "vpc-provider:account=256502479221:filter.tag:Name=ielts-local:region=ap-southeast-1:returnAsymmetricSubnets=true": {
+    "vpcId": "vpc-088c18b3875338da5",
+    "vpcCidrBlock": "172.29.64.0/20",
+    "ownerAccountId": "256502479221",
+    "availabilityZones": [],
+    "subnetGroups": [
+      {
+        "name": "Isolated",
+        "type": "Isolated",
+        "subnets": [
+          {
+            "subnetId": "subnet-02a90e52cb7d85b01",
+            "cidr": "172.29.76.0/25",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-036935bf437923061"
+          },
+          {
+            "subnetId": "subnet-0671ff58e310541d1",
+            "cidr": "172.29.78.0/25",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-05b7e490690dca0e5"
+          },
+          {
+            "subnetId": "subnet-0e9d593177e3a582c",
+            "cidr": "172.29.78.128/25",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-0919f5016ca73de66"
+          },
+          {
+            "subnetId": "subnet-0f7c9d348a5f50e89",
+            "cidr": "172.29.76.128/25",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-01dd71f6bd1e16ca3"
+          },
+          {
+            "subnetId": "subnet-06949e0f76d27d550",
+            "cidr": "172.29.77.0/25",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-0860e173374433961"
+          },
+          {
+            "subnetId": "subnet-0f53000076683f845",
+            "cidr": "172.29.79.0/25",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-0b3a91ef00de75104"
+          }
+        ]
+      },
+      {
+        "name": "Public",
+        "type": "Public",
+        "subnets": [
+          {
+            "subnetId": "subnet-0b2a070c1ed04e38e",
+            "cidr": "172.29.72.0/24",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-0c286e02dd00c69b3"
+          },
+          {
+            "subnetId": "subnet-048b01b8905caeeda",
+            "cidr": "172.29.73.0/24",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-0c286e02dd00c69b3"
+          },
+          {
+            "subnetId": "subnet-06410cfd5464f9376",
+            "cidr": "172.29.74.0/24",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-0c286e02dd00c69b3"
+          }
+        ]
+      },
+      {
+        "name": "Private",
+        "type": "Private",
+        "subnets": [
+          {
+            "subnetId": "subnet-0791ad37844ded9b5",
+            "cidr": "172.29.64.0/23",
+            "availabilityZone": "ap-southeast-1a",
+            "routeTableId": "rtb-0d42ce960504aeb3b"
+          },
+          {
+            "subnetId": "subnet-0b5477af93c7a9aa4",
+            "cidr": "172.29.66.0/23",
+            "availabilityZone": "ap-southeast-1b",
+            "routeTableId": "rtb-09756be6a91ae244b"
+          },
+          {
+            "subnetId": "subnet-0bb4bd15a49d5a837",
+            "cidr": "172.29.68.0/23",
+            "availabilityZone": "ap-southeast-1c",
+            "routeTableId": "rtb-064ab1b5534a4426b"
+          }
+        ]
+      }
+    ]
+  }
+}

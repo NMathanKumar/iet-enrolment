@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Update the technical design",
+      "description": "After a pull of develop that changed the code (the marker of tools/git-hooks/post-merge), gives the agent the instruction to update design/overview.md and the page of the service in Confluence",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "command",
+        "command": "node -e \"const fs = require('fs'); if (fs.existsSync('.kiro/technical-design-changed')) console.log(fs.readFileSync('design/kiro-instruction.md', 'utf8'))\""
+      }
+    }
+  ]
+}

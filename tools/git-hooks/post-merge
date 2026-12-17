@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs after `git pull` and `git merge`. When a pull of develop changed the code or the design, it leaves a marker
+# with the commit before the pull. The Kiro hook .kiro/hooks/update-technical-design.json finds the marker when a
+# chat starts, and the agent updates the overview and the page of the service in Confluence by
+# design/kiro-instruction.md. The marker of an older pull stays: the agent needs the oldest commit
+MARKER=.kiro/technical-design-changed
+[ "$(git rev-parse --abbrev-ref HEAD)" = develop ] || exit 0
+[ -f "$MARKER" ] && exit 0
+git diff --quiet ORIG_HEAD HEAD -- src infra shared contracts design || git rev-parse ORIG_HEAD > "$MARKER"

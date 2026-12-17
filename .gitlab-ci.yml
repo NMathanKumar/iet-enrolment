@@ -1,0 +1,238 @@
+# CI/CD for iet-enrolment-ms (AWS CDK v2 + TypeScript) — Trunk-Based model.
+#
+# AUTH: GitLab OIDC (assume-role-with-web-identity). Each stage assumes
+#   arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ENV}-gitlab-IAC-role
+# and exports the returned temporary STS credentials. No static keys.
+#
+# NOTE: this microservice reads the shared stack's SSM parameters at deploy time, so
+# iet-shared-service must already be deployed to the same account/stage. See README.
+#
+# Required CI/CD variables (Settings -> CI/CD -> Variables), protected on develop:
+#   AWS_ACCOUNT_ID         per-environment account id (scope dev/sit/uat/production).
+#                          dev = 046056637293. Set sit/uat/prod to their own account ids.
+#   AWS_DEFAULT_REGION_SG  ap-southeast-1 (Singapore)
+# Each environment account must have role <env>-gitlab-IAC-role trusting the GitLab
+# OIDC provider (aud https://gitlab.com, sub project_path:idp-education/*). dev exists.
+
+# Pipeline creation rules: build on branch pushes and on merge requests, but avoid
+# duplicate (detached MR + branch) pipelines — when an MR is open for a branch, the
+# branch-push pipeline is skipped in favour of the MR pipeline.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  image: node:24
+  tags:
+    - iet-dev-ap-southeast-1
+  retry: 0
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm/
+
+variables:
+  GIT_DEPTH: 0
+  DEFAULT_BRANCH: develop
+  # dev account id; override per-scope (sit/uat/production) in CI/CD variables.
+  AWS_ACCOUNT_ID: "046056637293"
+  # .npmrc reads it to install @idp-education/iet-cdk. The iet-cdk project must allow this project in
+  # Settings -> CI/CD -> Job token permissions
+  NPM_TOKEN: $CI_JOB_TOKEN
+
+stages:
+  - quality_checks
+  - security
+  - diff
+  - deploy_dev
+  - deploy_sit
+  - deploy_uat
+  - deploy_prod
+
+# ---------------------------------------------------------------------------
+# Reusable fragments
+# ---------------------------------------------------------------------------
+
+# AWS access via GitLab OIDC. A job that extends this must set ENV (dev/sit/uat/prd)
+# and AWS_DEFAULT_REGION. The AWS SDK that CDK uses assumes
+# arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ENV}-gitlab-IAC-role from the web-identity env
+# vars below — no `aws` CLI in the image, so nothing is installed and no STS call runs in
+# the shell. The SDK calls AssumeRoleWithWebIdentity itself using the token file.
+.aws_oidc:
+  id_tokens:
+    AWS_OIDC_TOKEN:
+      aud: "https://gitlab.com"
+  variables:
+    AWS_ROLE_ARN: arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ENV}-gitlab-IAC-role
+    AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/aws_oidc_token
+    AWS_ROLE_SESSION_NAME: GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  before_script:
+    - echo "Assuming ${AWS_ROLE_ARN} via OIDC (SDK web identity)"
+    - printf '%s' "$AWS_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+    - npm ci --cache .npm --prefer-offline
+
+# Quality checks run on merge requests AND on any branch pipeline (push, web "Run
+# pipeline", or api trigger) so a feature branch produces a real pipeline instead of
+# failing empty. $CI_COMMIT_BRANCH is set for branch pipelines of any source but not
+# for MR (detached) pipelines, so the first rule covers MRs and the second covers branches.
+.on_mr_or_branch:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+.on_merge_request:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+.on_default_branch:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+
+# ---------------------------------------------------------------------------
+# stage: quality_checks  (merge requests + branch pushes) — no AWS creds needed
+# ---------------------------------------------------------------------------
+
+typecheck:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm run typecheck
+
+lint:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm run lint
+
+openapi_check:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm run openapi:check
+
+td_check:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm run td:check
+
+unit_test:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm test
+
+synth:
+  stage: quality_checks
+  extends: .on_mr_or_branch
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - npm run synth:dev
+  artifacts:
+    name: cdk-template
+    paths:
+      - cdk.out/
+    expire_in: 1 day
+
+# ---------------------------------------------------------------------------
+# stage: security  (disabled — Node appsec include unresolved; unchanged)
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# stage: diff  (merge requests) — read-only preview against dev (OIDC)
+# ---------------------------------------------------------------------------
+
+cdk_diff_dev:
+  stage: diff
+  extends:
+    - .aws_oidc
+    - .on_merge_request
+  variables:
+    ENV: dev
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  script:
+    - npm run diff:dev
+
+# ---------------------------------------------------------------------------
+# stage: deploy_*  (default branch; dev auto, others manual gates) — OIDC
+# ---------------------------------------------------------------------------
+
+deploy_dev:
+  stage: deploy_dev
+  extends:
+    - .aws_oidc
+    - .on_default_branch
+  environment:
+    name: dev
+  variables:
+    ENV: dev
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  script:
+    - npm run deploy:dev -- --require-approval never
+
+deploy_sit:
+  stage: deploy_sit
+  extends:
+    - .aws_oidc
+  environment:
+    name: sit
+  rules:
+    - if: $CI_COMMIT_BRANCH == $DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      when: manual
+      allow_failure: false
+  variables:
+    ENV: sit
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  script:
+    - npm run deploy:sit -- --require-approval never
+
+deploy_uat:
+  stage: deploy_uat
+  extends:
+    - .aws_oidc
+  environment:
+    name: uat
+  rules:
+    - if: $CI_COMMIT_BRANCH == $DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      when: manual
+      allow_failure: false
+  variables:
+    ENV: uat
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  script:
+    - npm run deploy:uat -- --require-approval never
+
+deploy_prod:
+  stage: deploy_prod
+  extends:
+    - .aws_oidc
+  environment:
+    name: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == $DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      when: manual
+      allow_failure: false
+  variables:
+    ENV: prd
+    AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION_SG
+  tags:
+    - iet-prod-ap-southeast-1
+  script:
+    - npm run deploy:prod -- --require-approval never
